@@ -89,11 +89,11 @@ function createSculptedRingGeometry(
 
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth,
-    curveSegments: 96,
+    curveSegments: 48,
     bevelEnabled: true,
     bevelThickness: bevelSize,
     bevelSize,
-    bevelSegments: 8,
+    bevelSegments: 3,
   });
   geo.center();
   return geo;
@@ -125,7 +125,7 @@ export function HeroArchitecturalSection({
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const isSmallMobile = window.innerWidth < 640;
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, window.innerWidth < 768 ? 1.5 : 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, window.innerWidth < 768 ? 1.25 : 1.5));
     renderer.shadowMap.enabled = !isSmallMobile;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -192,7 +192,7 @@ export function HeroArchitecturalSection({
       const rect = mount.getBoundingClientRect();
       const w = Math.max(1, rect.width);
       const h = Math.max(1, rect.height);
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, window.innerWidth < 768 ? 1.5 : 2));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, window.innerWidth < 768 ? 1.25 : 1.5));
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
       camera.clearViewOffset();
@@ -210,7 +210,7 @@ export function HeroArchitecturalSection({
     };
 
     // Central Luminous Pearl Sphere
-    const sphereGeo = new THREE.SphereGeometry(0.92, 64, 64);
+    const sphereGeo = new THREE.SphereGeometry(0.92, 32, 32);
     const sphereMat = new THREE.MeshStandardMaterial({
       color: '#F7EFE4',
       roughness: 0.34,
@@ -475,9 +475,9 @@ export function HeroArchitecturalSection({
       const allChars: Element[] = [];
 
       splitTargets.forEach((el) => {
-        const split = new SplitText(el, { type: 'chars' });
+        const split = new SplitText(el, { type: 'words' });
         splits.push(split);
-        allChars.push(...split.chars);
+        allChars.push(...split.words);
       });
 
       const tl = gsap.timeline({

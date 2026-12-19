@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import gsap from 'gsap';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { createLiveScreenTexture, LiveScreenController, LiveScreenType } from './studioScreens';
 
@@ -13,6 +14,7 @@ interface ServiceOfficeCanvasProps {
   onStationArrivalChange: (stationIdx: number | null) => void;
   onWalkingStateChange: (isWalking: boolean) => void;
   jumpTarget?: { stationIdx: number; seq: number } | null;
+  onReady?: () => void;
   className?: string;
 }
 
@@ -489,11 +491,13 @@ export function ServiceOfficeCanvas({
   onStationArrivalChange,
   onWalkingStateChange,
   jumpTarget,
+  onReady,
   className = '',
 }: ServiceOfficeCanvasProps) {
   const mountRef = useRef<HTMLDivElement>(null);
   const arrivalCbRef = useRef(onStationArrivalChange);
   const walkingCbRef = useRef(onWalkingStateChange);
+  const readyCbRef = useRef(onReady);
   const jumpHandlerRef = useRef<((stationIdx: number) => void) | null>(null);
 
   useEffect(() => {
@@ -503,6 +507,10 @@ export function ServiceOfficeCanvas({
   useEffect(() => {
     walkingCbRef.current = onWalkingStateChange;
   }, [onWalkingStateChange]);
+
+  useEffect(() => {
+    readyCbRef.current = onReady;
+  }, [onReady]);
 
   useEffect(() => {
     const mount = mountRef.current;
@@ -523,9 +531,11 @@ export function ServiceOfficeCanvas({
     const isCoarsePointer = window.matchMedia('(pointer: coarse)').matches;
     const isMobileViewport = window.innerWidth < 768;
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobileViewport || isCoarsePointer ? 1.25 : 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobileViewport || isCoarsePointer ? 1.25 : 1.5));
     renderer.shadowMap.enabled = !isMobileViewport;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.06;
@@ -543,13 +553,13 @@ export function ServiceOfficeCanvas({
     // ============================================================
     // LAYERED ARCHITECTURAL LIGHTING RIG (Daylight Fill + 3000K Task)
     // ============================================================
-    const hemiLight = new THREE.HemisphereLight(0xf8fafc, 0xcab89e, 0.85);
+    const hemiLight = new THREE.HemisphereLight(0xf8fafc, 0xcab89e, 1.05);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfff6e8, 1.15);
+    const keyLight = new THREE.DirectionalLight(0xfff6e8, 1.35);
     keyLight.position.set(10, 18, 8);
     keyLight.castShadow = true;
-    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.mapSize.set(1024, 1024);
     keyLight.shadow.camera.near = 2;
     keyLight.shadow.camera.far = 65;
     keyLight.shadow.camera.left = -16;
@@ -677,7 +687,7 @@ export function ServiceOfficeCanvas({
       metalness: 0.02,
     });
 
-    const matFrostedGlass = new THREE.MeshPhysicalMaterial({
+    const matFrostedGlass = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       transparent: true,
       opacity: 0.34,
@@ -685,7 +695,7 @@ export function ServiceOfficeCanvas({
       metalness: 0.05,
     });
 
-    const matClearGlass = new THREE.MeshPhysicalMaterial({
+    const matClearGlass = new THREE.MeshStandardMaterial({
       color: 0xe2e8f0,
       transparent: true,
       opacity: 0.22,
@@ -947,12 +957,7 @@ export function ServiceOfficeCanvas({
       diffuser.castShadow = false;
       parent.add(diffuser);
 
-      const spot = new THREE.SpotLight(0xffd79a, 2.2, 6.5, Math.PI / 3.2, 0.55, 1.6);
-      spot.position.set(lx - Math.sign(lx || 1) * 0.16, 1.21, lz + 0.04);
-      spot.target.position.set(aimX, 0.78, aimZ);
-      parent.add(spot);
-      parent.add(spot.target);
-      stationSpotLights.push(spot);
+      // Local SpotLight omitted to keep active real-time lights <= 2 (avoids shader compile stalls)
     };
 
     // ============================================================
@@ -980,7 +985,7 @@ export function ServiceOfficeCanvas({
       roughness: 0.3,
       metalness: 0.75,
     });
-    const matGlassesLens = new THREE.MeshPhysicalMaterial({
+    const matGlassesLens = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       transparent: true,
       opacity: 0.24,
@@ -1056,13 +1061,10 @@ export function ServiceOfficeCanvas({
         roughness: 0.84,
         metalness: 0.02,
       });
-      const skinMat = new THREE.MeshPhysicalMaterial({
+      const skinMat = new THREE.MeshStandardMaterial({
         color: config.skinColor,
         roughness: 0.56,
         metalness: 0.0,
-        sheen: 0.22,
-        sheenRoughness: 0.65,
-        sheenColor: new THREE.Color(0xffbfa8),
       });
       const hairMat = new THREE.MeshStandardMaterial({
         color: config.hairColor,
@@ -1740,15 +1742,9 @@ export function ServiceOfficeCanvas({
       [-2.2, 3.72, -14.4, -2.25, 0.78, -14.4],
       [0, 3.72, -21.0, 0, 0.78, -21.2],
     ];
-    for (const [sx, sy, sz, tx, ty, tz] of trackTargets) {
-      const tSpot = new THREE.SpotLight(0xffd699, 1.1, 8.5, Math.PI / 5.5, 0.65, 1.5);
-      tSpot.castShadow = false;
-      tSpot.position.set(sx, sy, sz);
-      tSpot.target.position.set(tx, ty, tz);
-      scene.add(tSpot);
-      scene.add(tSpot.target);
-      trackFocusLights.push(tSpot);
-    }
+    // Local track SpotLights omitted to avoid multiplying forward-rendered shader variants;
+    // proximity warmth is represented via trackConeMaterials opacity modulation below.
+    void trackTargets;
 
     // Architectural Planters & Diverse Indoor Office Trees / Plants
     const matTreeBark = new THREE.MeshStandardMaterial({
@@ -2303,12 +2299,6 @@ export function ServiceOfficeCanvas({
     }
 
     const gdPendantLights: THREE.PointLight[] = [];
-    for (const plX of [-0.85, 0.85]) {
-      const pt = new THREE.PointLight(0xffd99e, 2.0, 7.5, 1.7);
-      pt.position.set(plX, 2.75, 0);
-      st4.add(pt);
-      gdPendantLights.push(pt);
-    }
 
     // Acoustic Wood-Slat Feature Wall behind GD Conference Zone
     const gdSlatWall = makeBox(4.8, 3.1, 0.14, matAcousticSlat);
@@ -2576,6 +2566,7 @@ export function ServiceOfficeCanvas({
 
     const gltfLoader = new GLTFLoader();
     gltfLoader.setDRACOLoader(dracoLoader);
+    gltfLoader.setMeshoptDecoder(MeshoptDecoder);
 
     const mixers: { mixer: THREE.AnimationMixer; root: THREE.Object3D }[] = [];
     const clonedRoots: THREE.Object3D[] = [];
@@ -3259,20 +3250,16 @@ export function ServiceOfficeCanvas({
     };
 
     void (async () => {
-      const [primaryDevGltf, primaryTeamGltf, manRiggedGltf, womanGltf, studioFallbackGltf] =
-        await Promise.all([
-          loadOptionalGltf('/assets/service/dev-typing.glb'),
-          loadOptionalGltf('/assets/service/team-sitting.glb'),
-          loadOptionalGltf('/assets/service/man-in-t-shirt-rigged.glb'),
-          loadOptionalGltf('/assets/service/business-woman.glb'),
-          loadOptionalGltf('/assets/service/studio-person.glb'),
-        ]);
+      const [manRiggedGltf, womanGltf] = await Promise.all([
+        loadOptionalGltf('/assets/service/man-in-t-shirt-rigged.glb'),
+        loadOptionalGltf('/assets/service/business-woman.glb'),
+      ]);
 
       if (isDisposed) return;
 
-      const devGltf = primaryDevGltf ?? manRiggedGltf ?? studioFallbackGltf ?? womanGltf;
-      const teamPrimary = primaryTeamGltf ?? womanGltf ?? devGltf;
-      const teamSecondary = primaryTeamGltf ?? manRiggedGltf ?? teamPrimary;
+      const devGltf = manRiggedGltf ?? womanGltf;
+      const teamPrimary = womanGltf ?? devGltf;
+      const teamSecondary = manRiggedGltf ?? teamPrimary;
       const box = new THREE.Box3();
       const size = new THREE.Vector3();
       const hipsWorldPos = new THREE.Vector3();
@@ -3299,9 +3286,10 @@ export function ServiceOfficeCanvas({
         // Calibrate shadows & sRGB color space on all Mesh/SkinnedMesh textures
         cloned.traverse((obj) => {
           if (obj instanceof THREE.Mesh || obj instanceof THREE.SkinnedMesh) {
-            obj.castShadow = true;
+            obj.castShadow = false;
             obj.receiveShadow = true;
-            obj.frustumCulled = false;
+            obj.frustumCulled = true;
+            obj.geometry?.computeBoundingSphere();
             const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
             for (const mat of mats) {
               if (!mat) continue;
@@ -3410,6 +3398,8 @@ export function ServiceOfficeCanvas({
 
         clonedRoots.push(cloned);
       }
+      renderer.shadowMap.needsUpdate = true;
+      readyCbRef.current?.();
     })();
 
     // ============================================================
@@ -3449,7 +3439,7 @@ export function ServiceOfficeCanvas({
     ro.observe(mount);
 
     let rafId = 0;
-    let isVisible = true;
+    let isVisible = false;
     const clock = new THREE.Clock();
     let lastTime = performance.now();
     let elapsed = 0;
@@ -3695,13 +3685,15 @@ export function ServiceOfficeCanvas({
           0.08
         );
       }
-      for (let i = 0; i < trackFocusLights.length; i++) {
+      for (let i = 0; i < trackConeMaterials.length; i++) {
         const isStationActive = i === arrivedStation;
-        trackFocusLights[i].intensity = THREE.MathUtils.lerp(
-          trackFocusLights[i].intensity,
-          isStationActive ? 3.0 : 1.1,
-          0.08
-        );
+        if (trackFocusLights[i]) {
+          trackFocusLights[i].intensity = THREE.MathUtils.lerp(
+            trackFocusLights[i].intensity,
+            isStationActive ? 3.0 : 1.1,
+            0.08
+          );
+        }
         const targetOpacity = isStationActive ? 0.042 : 0.015;
         for (const coneMat of trackConeMaterials[i]) {
           coneMat.opacity = THREE.MathUtils.lerp(coneMat.opacity, targetOpacity, 0.08);
@@ -3831,8 +3823,6 @@ export function ServiceOfficeCanvas({
       { threshold: 0.01 }
     );
     io.observe(mount);
-
-    rafId = requestAnimationFrame(tick);
 
     return () => {
       isDisposed = true;

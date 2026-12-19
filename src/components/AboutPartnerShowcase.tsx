@@ -130,16 +130,16 @@ export function AboutPartnerShowcase() {
       }
 
       if (headlinePrimaryRef.current) {
-        splitPrimary = new SplitText(headlinePrimaryRef.current, { type: 'chars,words' });
+        splitPrimary = new SplitText(headlinePrimaryRef.current, { type: 'words' });
         gsap.set(headlinePrimaryRef.current, { perspective: 800 });
         tl.from(
-          splitPrimary.chars,
+          splitPrimary.words,
           {
             opacity: 0,
             y: 22,
             rotateX: -40,
             duration: 0.6,
-            stagger: 0.02,
+            stagger: 0.045,
             ease: 'expo.out',
           },
           '-=0.25'

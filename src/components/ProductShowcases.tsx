@@ -24,10 +24,24 @@ import {
 } from './Circular3DCarousel';
 import { SplitHeadline } from './SplitHeadline';
 import { StaggerReveal } from './StaggerReveal';
-import { AgencyLaptopSite } from './agency/AgencyLaptopSite';
-import { LuxonnLaptopSite } from './luxonn/LuxonnLaptopSite';
-import { BasilicoLaptopSite } from './basilico/BasilicoLaptopSite';
-import { NorthlineLaptopSite } from './northline/NorthlineLaptopSite';
+import dynamic from 'next/dynamic';
+
+const AgencyLaptopSite = dynamic(
+  () => import('./agency/AgencyLaptopSite').then((m) => m.AgencyLaptopSite),
+  { ssr: false }
+);
+const LuxonnLaptopSite = dynamic(
+  () => import('./luxonn/LuxonnLaptopSite').then((m) => m.LuxonnLaptopSite),
+  { ssr: false }
+);
+const BasilicoLaptopSite = dynamic(
+  () => import('./basilico/BasilicoLaptopSite').then((m) => m.BasilicoLaptopSite),
+  { ssr: false }
+);
+const NorthlineLaptopSite = dynamic(
+  () => import('./northline/NorthlineLaptopSite').then((m) => m.NorthlineLaptopSite),
+  { ssr: false }
+);
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -628,14 +642,21 @@ export function ProductShowcases({
 }: ProductShowcasesProps) {
   const [selectedProduct, setSelectedProduct] = useState<FeaturedProduct | null>(null);
   const [isClosing, setIsClosing] = useState(false);
-  const [hasMounted, setHasMounted] = useState(false);
-
-  useEffect(() => {
-    setHasMounted(true);
-  }, []);
+  const [isInView, setIsInView] = useState(false);
 
   const reducedMotion = usePrefersReducedMotion();
   const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => setIsInView(entry.isIntersecting),
+      { rootMargin: '250px 0px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
   const headlineLineRef = useRef<HTMLSpanElement>(null);
   const modalBackdropRef = useRef<HTMLDivElement>(null);
   const modalCardRef = useRef<HTMLDivElement>(null);
@@ -773,10 +794,17 @@ export function ProductShowcases({
           <div className="relative w-full h-full rounded-t-[11px] sm:rounded-t-[14px] p-[5px] sm:p-[6px] pb-[11px] sm:pb-[13px] bg-[#060709] flex flex-col">
             {/* Full-Bleed Edge-to-Edge Laptop Screen Viewport */}
             <div className="relative flex-1 rounded-[4px] sm:rounded-[5px] overflow-hidden bg-[#050505] flex flex-col ring-1 ring-white/5">
-              {/* Animated Website / Product Demo */}
+              {/* Animated Website / Product Demo (only mount active front site when section is in view) */}
               <div className="relative flex-1 min-h-0">
-                {!hasMounted ? (
-                  <div className="w-full h-full bg-[#070912]" />
+                {!isInView || !isFront ? (
+                  <div className="w-full h-full bg-gradient-to-br from-[#0B0F1A] via-[#101626] to-[#070912] flex flex-col items-center justify-center p-6 text-center">
+                    <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-white/50">
+                      {product.category}
+                    </span>
+                    <span className="mt-2 text-sm sm:text-base font-semibold text-white/90">
+                      {product.title}
+                    </span>
+                  </div>
                 ) : product.uiKind === 'fsm' ? (
                   <AgencyLaptopSite
                     isActive={isFront}

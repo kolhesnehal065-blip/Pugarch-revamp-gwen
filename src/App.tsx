@@ -13,6 +13,7 @@ import { PageExportModal } from './components/PageExportModal';
 import { MagneticButton } from './components/MagneticButton';
 import { SmoothScrollController } from './components/SmoothScrollController';
 import { ContextCursorPill } from './components/ContextCursorPill';
+import { PageLoader } from './components/PageLoader';
 import { HomePage } from './views/HomePage';
 import { AboutPage } from './views/AboutPage';
 import { ServicesPage } from './views/ServicesPage';
@@ -55,6 +56,7 @@ export default function App() {
   const [focusJoinFormSignal, setFocusJoinFormSignal] = useState(0);
   const pageContainerRef = useRef<HTMLDivElement>(null);
   const scrollBarRef = useRef<HTMLDivElement>(null);
+  const cursorGlowRef = useRef<HTMLDivElement>(null);
 
   const navigate = useCallback((nextRoute: RouteKey, pushState = true, scrollTop = true) => {
     const validRoute = ROUTE_META[nextRoute] ? nextRoute : 'home';
@@ -127,8 +129,9 @@ export default function App() {
       const y = e.clientY;
       if (rafId !== null) cancelAnimationFrame(rafId);
       rafId = requestAnimationFrame(() => {
-        document.documentElement.style.setProperty('--cursor-x', `${x}px`);
-        document.documentElement.style.setProperty('--cursor-y', `${y}px`);
+        if (cursorGlowRef.current) {
+          cursorGlowRef.current.style.transform = `translate3d(${x - 280}px, ${y - 280}px, 0)`;
+        }
       });
     };
     window.addEventListener('pointermove', onPointerMove, { passive: true });
@@ -219,6 +222,9 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF7F2] text-[#1A1115] relative">
+      {/* Initial Branded Preloader for 3D GLB Assets */}
+      <PageLoader />
+
       {/* Inertial Desktop Smooth Wheel Scrolling */}
       <SmoothScrollController />
 
@@ -232,9 +238,11 @@ export default function App() {
       {/* Context-Aware Cursor Pill for Interactive Solution & Portfolio Cards */}
       <ContextCursorPill />
 
-      {/* Global Fluid Cursor Spotlight (desktop only) */}
+      {/* Global Fluid Cursor Spotlight (desktop only, compositor-only transform) */}
       <div
-        className="hidden md:block fixed inset-0 pointer-events-none z-[5] ambient-cursor-glow transition-opacity duration-500"
+        ref={cursorGlowRef}
+        className="hidden md:block fixed top-0 left-0 w-[560px] h-[560px] pointer-events-none z-[5] ambient-cursor-glow will-change-transform"
+        style={{ transform: 'translate3d(calc(50vw - 280px), calc(30vh - 280px), 0)' }}
         aria-hidden="true"
       />
 

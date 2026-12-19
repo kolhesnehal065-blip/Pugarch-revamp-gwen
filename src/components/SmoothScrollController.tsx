@@ -27,21 +27,8 @@ export function SmoothScrollController() {
       wheelMultiplier: 0.95,
       touchMultiplier: 1.5,
       prevent: (node) => {
-        let el: HTMLElement | null = node instanceof HTMLElement ? node : null;
-        while (el && el !== document.body) {
-          if (el.getAttribute('role') === 'dialog' || el.hasAttribute('data-lenis-prevent')) {
-            return true;
-          }
-          const style = window.getComputedStyle(el);
-          if (
-            (style.overflowY === 'auto' || style.overflowY === 'scroll') &&
-            el.scrollHeight > el.clientHeight + 1
-          ) {
-            return true;
-          }
-          el = el.parentElement;
-        }
-        return false;
+        if (!(node instanceof HTMLElement)) return false;
+        return Boolean(node.closest('[role="dialog"], [data-lenis-prevent]'));
       },
     });
 

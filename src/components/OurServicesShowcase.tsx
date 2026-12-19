@@ -1,8 +1,13 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowDown, CheckCircle2, SkipForward } from 'lucide-react';
-import { ServiceOfficeCanvas } from './ServiceOfficeCanvas';
+
+const ServiceOfficeCanvas = dynamic(
+  () => import('./ServiceOfficeCanvas').then((mod) => mod.ServiceOfficeCanvas),
+  { ssr: false }
+);
 
 interface ServiceShowcaseRow {
   id: string;
@@ -93,29 +98,69 @@ export function OurServicesShowcase() {
   const [displayedStationIndex, setDisplayedStationIndex] = useState<number>(0);
   const [isWalking, setIsWalking] = useState(false);
   const [atEntrance, setAtEntrance] = useState(true);
+  const [shouldMountCanvas, setShouldMountCanvas] = useState(false);
+  const [isSceneReady, setIsSceneReady] = useState(false);
   const [jumpTarget, setJumpTarget] = useState<{ stationIdx: number; seq: number } | null>(null);
 
   useEffect(() => {
+    const el = wrapperRef.current;
+    if (!el || shouldMountCanvas) return;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setShouldMountCanvas(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '400px 0px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [shouldMountCanvas]);
+
+  useEffect(() => {
+    let rafId = 0;
+    let totalScrollable = 1;
+
+    const measure = () => {
+      const el = wrapperRef.current;
+      if (!el) return;
+      totalScrollable = Math.max(el.offsetHeight - window.innerHeight, 1);
+    };
+
     const updateScroll = () => {
+      rafId = 0;
       const el = wrapperRef.current;
       if (!el) return;
 
       const rect = el.getBoundingClientRect();
-      const totalScrollable = Math.max(el.offsetHeight - window.innerHeight, 1);
       const scrolled = Math.min(Math.max(-rect.top, 0), totalScrollable);
       const progress = scrolled / totalScrollable;
 
       scrollProgressRef.current = progress;
-      setAtEntrance(progress < 0.04);
+      const nextAtEntrance = progress < 0.04;
+      setAtEntrance((prev) => (prev === nextAtEntrance ? prev : nextAtEntrance));
     };
 
+    const onScroll = () => {
+      if (!rafId) rafId = requestAnimationFrame(updateScroll);
+    };
+
+    const onResize = () => {
+      measure();
+      onScroll();
+    };
+
+    measure();
     updateScroll();
-    window.addEventListener('scroll', updateScroll, { passive: true });
-    window.addEventListener('resize', updateScroll, { passive: true });
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onResize, { passive: true });
 
     return () => {
-      window.removeEventListener('scroll', updateScroll);
-      window.removeEventListener('resize', updateScroll);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onResize);
+      if (rafId) cancelAnimationFrame(rafId);
     };
   }, []);
 
@@ -164,12 +209,30 @@ export function OurServicesShowcase() {
     <div ref={wrapperRef} className="relative w-full h-[245vh] bg-[#f6f4f0]">
       {/* Sticky Full-Bleed 100vh First-Person POV Viewport */}
       <div className="sticky top-0 h-screen w-full overflow-hidden">
-        <ServiceOfficeCanvas
-          scrollProgressRef={scrollProgressRef}
-          onStationArrivalChange={setActiveStationIndex}
-          onWalkingStateChange={setIsWalking}
-          jumpTarget={jumpTarget}
-        />
+        {shouldMountCanvas && (
+          <ServiceOfficeCanvas
+            scrollProgressRef={scrollProgressRef}
+            onStationArrivalChange={setActiveStationIndex}
+            onWalkingStateChange={setIsWalking}
+            jumpTarget={jumpTarget}
+            onReady={() => setIsSceneReady(true)}
+          />
+        )}
+
+        {/* Inline 3D Studio Loading Veil until GLB characters & scene are ready */}
+        <div
+          aria-hidden={isSceneReady}
+          className={`pointer-events-none absolute inset-0 z-[5] flex flex-col items-center justify-center bg-[#f6f4f0] transition-opacity duration-500 ease-out ${
+            isSceneReady ? 'opacity-0' : 'opacity-100'
+          }`}
+        >
+          <div className="flex flex-col items-center gap-3 px-6 text-center">
+            <div className="w-8 h-8 rounded-full border-2 border-[#E2D4C3] border-t-[#5F1536] animate-spin" />
+            <span className="text-[11px] font-mono font-semibold uppercase tracking-[0.18em] text-[#5F1536]">
+              Loading 3D Studio...
+            </span>
+          </div>
+        </div>
 
         {/* HUD Overlay Layer */}
         <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-between p-4 sm:p-6 lg:p-8">

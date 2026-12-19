@@ -44,7 +44,7 @@ function ProjectThreeCanvas({
     const height = container.clientHeight || 200;
 
     const isMobile = window.innerWidth < 768;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.25 : 1.5));
     renderer.setSize(width, height);
     container.appendChild(renderer.domElement);
 
@@ -111,11 +111,15 @@ function ProjectThreeCanvas({
     window.addEventListener('resize', onResize);
 
     let disposed = false;
+    let isVisible = false;
     let rafId = 0;
     const clock = new THREE.Clock();
 
     const tick = () => {
-      if (disposed) return;
+      if (disposed || !isVisible) {
+        rafId = 0;
+        return;
+      }
       const t = clock.getElapsedTime();
 
       if (!reducedMotion) {
@@ -131,10 +135,20 @@ function ProjectThreeCanvas({
       }
     };
 
-    tick();
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        isVisible = entry.isIntersecting;
+        if (isVisible && !rafId) {
+          rafId = requestAnimationFrame(tick);
+        }
+      },
+      { threshold: 0.01 }
+    );
+    io.observe(container);
 
     return () => {
       disposed = true;
+      io.disconnect();
       cancelAnimationFrame(rafId);
       window.removeEventListener('resize', onResize);
       globeGeom.dispose();
@@ -258,22 +272,33 @@ export function LiveProjectsShowcase({
     [activeCardIndex, scrollToCardIndex]
   );
 
-  // Continuous smooth automatic horizontal scrolling loop (subpixel-safe)
+  // Continuous smooth automatic horizontal scrolling loop (only while visible; caches halfWidth)
   useEffect(() => {
     const track = cardsTrackRef.current;
     if (!track || reducedMotion || isDragging || isAutoScrollPaused || selectedProject) return;
 
     floatScrollRef.current = track.scrollLeft;
+    let halfWidth = track.scrollWidth / 2;
+    let isVisible = false;
     let rafId = 0;
     let lastTs: number | null = null;
     const speedPxPerSec = 62;
 
+    const ro = new ResizeObserver(() => {
+      halfWidth = track.scrollWidth / 2;
+    });
+    ro.observe(track);
+
     const tick = (ts: number) => {
+      if (!isVisible) {
+        rafId = 0;
+        lastTs = null;
+        return;
+      }
       if (lastTs === null) lastTs = ts;
       const dt = Math.min((ts - lastTs) / 1000, 0.05);
       lastTs = ts;
 
-      const halfWidth = track.scrollWidth / 2;
       if (halfWidth > 0) {
         floatScrollRef.current += speedPxPerSec * dt;
         if (floatScrollRef.current >= halfWidth) {
@@ -284,8 +309,23 @@ export function LiveProjectsShowcase({
       rafId = requestAnimationFrame(tick);
     };
 
-    rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        isVisible = entry.isIntersecting;
+        if (isVisible && !rafId) {
+          lastTs = null;
+          rafId = requestAnimationFrame(tick);
+        }
+      },
+      { threshold: 0.01 }
+    );
+    io.observe(track);
+
+    return () => {
+      io.disconnect();
+      ro.disconnect();
+      cancelAnimationFrame(rafId);
+    };
   }, [isAutoScrollPaused, isDragging, reducedMotion, selectedProject]);
 
   useEffect(() => {

@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import Lenis from 'lenis';
 import { CustomCursor } from './CustomCursor';
 import { Navbar } from './Navbar';
 import { Hero } from './Hero';
@@ -36,7 +35,7 @@ export function BasilicoLaptopSite({
   const outerRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
-  const lenisRef = useRef<Lenis | null>(null);
+
   const [viewport, setViewport] = useState({ width: 460, height: 230 });
   const [contentHeight, setContentHeight] = useState(4400);
   const [isHovered, setIsHovered] = useState(false);
@@ -52,9 +51,9 @@ export function BasilicoLaptopSite({
     const updateSizes = () => {
       const w = scrollEl.clientWidth || 460;
       const h = scrollEl.clientHeight || 230;
-      setViewport({ width: w, height: h });
-      setContentHeight(contentEl.scrollHeight || 4400);
-      ScrollTrigger.refresh();
+      const sh = contentEl.scrollHeight || 4400;
+      setViewport((prev) => (prev.width === w && prev.height === h ? prev : { width: w, height: h }));
+      setContentHeight((prev) => (prev === sh ? prev : sh));
     };
 
     updateSizes();
@@ -66,33 +65,7 @@ export function BasilicoLaptopSite({
     return () => ro.disconnect();
   }, []);
 
-  useEffect(() => {
-    const wrapper = scrollRef.current;
-    const content = contentRef.current;
-    if (!wrapper || !content || reducedMotion) return;
-
-    const lenis = new Lenis({
-      wrapper,
-      content,
-      lerp: 0.05,
-      smoothWheel: true,
-    });
-    lenisRef.current = lenis;
-    lenis.on('scroll', ScrollTrigger.update);
-
-    let rafId = 0;
-    const raf = (time: number) => {
-      lenis.raf(time);
-      rafId = requestAnimationFrame(raf);
-    };
-    rafId = requestAnimationFrame(raf);
-
-    return () => {
-      cancelAnimationFrame(rafId);
-      lenis.destroy();
-      lenisRef.current = null;
-    };
-  }, [reducedMotion]);
+  // Nested Lenis loop removed to avoid continuous offscreen rAF ticks and global ScrollTrigger churn
 
   const scale = viewport.width / VIRTUAL_WIDTH;
   const virtualViewportHeight = Math.max(
@@ -159,11 +132,7 @@ export function BasilicoLaptopSite({
     const containerRect = container.getBoundingClientRect();
     const targetRect = target.getBoundingClientRect();
     const nextTop = container.scrollTop + (targetRect.top - containerRect.top);
-    if (lenisRef.current) {
-      lenisRef.current.scrollTo(nextTop);
-    } else {
-      container.scrollTo({ top: nextTop, behavior: 'smooth' });
-    }
+    container.scrollTo({ top: nextTop, behavior: 'smooth' });
   }, []);
 
   return (
